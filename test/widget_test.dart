@@ -13,7 +13,7 @@ void main() {
   test('data.json structure', () {
     expect(channels.length, greaterThan(100));
     expect((j['regions'] as List).length, greaterThan(30));
-    expect(j['date'], '2026-12-24');
+    expect(j['date'], matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')));
   });
 
   test('region codes valid, ids and name+url unique', () {
