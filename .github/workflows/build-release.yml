@@ -1,0 +1,62 @@
+name: Build Unsigned IPA & Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: 'stable'
+          cache: true
+      - run: flutter pub get
+      - run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+      - run: flutter build ios --release --no-codesign
+      - name: Package IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa
+          zip -qr CardAtlas-unsigned-v1.0.0.ipa Payload
+          ls -lh CardAtlas-unsigned-v1.0.0.ipa
+          shasum -a 256 CardAtlas-unsigned-v1.0.0.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CardAtlas-unsigned-v1.0.0
+          path: build/ipa/CardAtlas-unsigned-v1.0.0.ipa
+          retention-days: 30
+      - name: Publish Release v1.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHA=$(shasum -a 256 build/ipa/CardAtlas-unsigned-v1.0.0.ipa | cut -d' ' -f1)
+          SIZE=$(stat -f%z build/ipa/CardAtlas-unsigned-v1.0.0.ipa)
+          cat > /tmp/notes.md <<EOF
+          CardAtlas v1.0.0 开源首发。
+
+          Apple App Store 礼品卡销售渠道目录：33 个地区、150 个渠道（官方授权 + 老牌转售）。
+
+          **免责：本应用仅收集整理公开渠道信息供参考，不销售、不代购、不推荐任何商家，不对交易结果负责。购买前请自行核实商家资质与卡种，谨防黑卡与诈骗，低价离谱的渠道请勿购买。**
+
+          ⚠️ 黑卡警告：正规渠道基本原价或溢价，长期 7 折以下极大概率是盗刷黑卡，拒付后 Apple 可封兑换账号。
+
+          安装：未签名 IPA，需自有证书/签名工具（如 LCSign）签名覆盖安装。Bundle ID com.black.giftcardatlas，最低 iOS 15.0。
+
+          数据远程更新：App 启动拉取仓库 assets/data.json 最新版，每日巡检链接、每周调研新站。
+
+          资产大小：${SIZE} 字节
+          SHA256：${SHA}
+          EOF
+          gh release create v1.0.0 build/ipa/CardAtlas-unsigned-v1.0.0.ipa \
+            --title "CardAtlas v1.0.0" --notes-file /tmp/notes.md || \
+          gh release upload v1.0.0 build/ipa/CardAtlas-unsigned-v1.0.0.ipa --clobber
