@@ -17,10 +17,18 @@ jobs:
           flutter-version: '3.50.3'
           channel: 'stable'
           cache: true
-      - run: flutter pub get
+      - run: |
+          flutter config --no-enable-swift-package-manager
+          flutter pub get
       - run: |
           flutter analyze --no-fatal-infos
           flutter test
+      - name: Pod install
+        run: |
+          cd ios
+          pod install
+          ls -lh Podfile.lock Pods/Manifest.lock
+          diff Podfile.lock Pods/Manifest.lock
       - run: flutter build ios --release --no-codesign
       - name: Package IPA
         run: |
